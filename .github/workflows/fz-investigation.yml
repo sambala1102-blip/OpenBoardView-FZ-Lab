@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fz-investigation-10.0.0
+      - fz-diagnostics-win32
   workflow_dispatch:
 
 permissions:
