@@ -398,9 +398,11 @@ int main(int argc, char **argv) {
 	if (!loadedFontName.empty()) { // Overwrite saved font name by the one that has just been loaded
 		app.obvconfig.WriteStr("fontName", loadedFontName.c_str());
 	}
+	SDL_Log("FZDIAG: font loading returned; name=%s", loadedFontName.empty() ? "(none)" : loadedFontName.c_str());
 
 	// ImVec4 clear_color = ImColor(20, 20, 30);
 	ImVec4 clear_color = ImColor(app.m_colors.backgroundColor);
+	SDL_Log("FZDIAG: clear color initialized");
 
 	/*
 	 * If we've asked to load a file from the command line
@@ -426,7 +428,10 @@ int main(int argc, char **argv) {
 	 */
 	sleepout = 30;
 	float angleacc = 0.0;
+	bool fzdiag_first_frame = true;
+	SDL_Log("FZDIAG: about to enter event/render loop");
 	while (!done) {
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first loop iteration entered");
 
 		SDL_Event event;
 		while (SDL_PollEvent(&event)) {
@@ -492,8 +497,11 @@ int main(int argc, char **argv) {
 			continue;
 		} // puts OBV to sleep if nothing is happening.
 		// Prepare frame
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame before renderer initFrame");
 		Renderers::current->initFrame();
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame after renderer initFrame");
 		ImGui::NewFrame();
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame after ImGui::NewFrame");
 
 		// If we have a board to view being passed from command line, then "inject"
 		// it here.
@@ -504,7 +512,9 @@ int main(int argc, char **argv) {
 			preload_required = false;
 		}
 
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame before app.Update");
 		app.Update();
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame after app.Update");
 		if (app.m_wantsQuit) {
 			SDL_Event sdlevent;
 			sdlevent.type = SDL_QUIT;
@@ -521,8 +531,11 @@ int main(int argc, char **argv) {
 		}
 
 		// Render frame
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame before ImGui::Render");
 		ImGui::Render();
+		if (fzdiag_first_frame) SDL_Log("FZDIAG: first frame after ImGui::Render");
 		Renderers::current->renderFrame(clear_color);
+		if (fzdiag_first_frame) { SDL_Log("FZDIAG: first frame after renderFrame"); fzdiag_first_frame = false; }
 
 		// vsync disabled, manual FPS limiting
 		if (!SDL_GL_GetSwapInterval()) {
