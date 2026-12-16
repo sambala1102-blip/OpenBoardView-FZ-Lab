@@ -27,7 +27,9 @@ std::string Fonts::load(std::string customFont) {
 
 	for (const auto &name : fontList) {
 #ifdef _WIN32
+		SDL_Log("FZDIAG: Fonts::load trying font=%s", name.c_str());
 		std::vector<char> ttf = load_font(name);
+		SDL_Log("FZDIAG: Fonts::load font data ready; name=%s size=%u data=%p", name.c_str(), static_cast<unsigned int>(ttf.size()), ttf.empty() ? nullptr : static_cast<const void *>(ttf.data()));
 
 		ImFontConfig font_cfg{};
 		std::strncpy(font_cfg.Name, name.c_str(), sizeof(font_cfg.Name));
@@ -37,8 +39,12 @@ std::string Fonts::load(std::string customFont) {
 		font_cfg.FontDataOwnedByAtlas = false;
 
 		if (!ttf.empty()) {
-			if (io.Fonts->AddFont(&font_cfg) != nullptr) {
+			SDL_Log("FZDIAG: before ImFontAtlas::AddFont; name=%s", name.c_str());
+			ImFont *added_font = io.Fonts->AddFont(&font_cfg);
+			SDL_Log("FZDIAG: after ImFontAtlas::AddFont; name=%s result=%p", name.c_str(), static_cast<void *>(added_font));
+			if (added_font != nullptr) {
 				SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Loaded font: %s", name.c_str());
+				SDL_Log("FZDIAG: Fonts::load returning font=%s", name.c_str());
 				return name;
 			} else {
 				SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Cannot load font %s", name.c_str());
