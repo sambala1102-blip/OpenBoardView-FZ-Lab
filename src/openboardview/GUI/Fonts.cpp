@@ -31,15 +31,19 @@ std::string Fonts::load(std::string customFont) {
 		std::vector<char> ttf = load_font(name);
 		SDL_Log("FZDIAG: Fonts::load font data ready; name=%s size=%u data=%p", name.c_str(), static_cast<unsigned int>(ttf.size()), ttf.empty() ? nullptr : static_cast<const void *>(ttf.data()));
 
-		ImFontConfig font_cfg{};
-		std::strncpy(font_cfg.Name, name.c_str(), sizeof(font_cfg.Name));
-		font_cfg.Name[sizeof(font_cfg.Name) - 1] = '\0';
-		font_cfg.FontData = ttf.data();
-		font_cfg.FontDataSize = ttf.size();
-		font_cfg.FontDataOwnedByAtlas = false;
-
 		if (!ttf.empty()) {
-			SDL_Log("FZDIAG: before ImFontAtlas::AddFont; name=%s", name.c_str());
+			// Keep the vector's allocation alive: ImGui stores this pointer and
+			// will read it later when building the font atlas.
+			fontData.push_back(std::move(ttf));
+
+			ImFontConfig font_cfg{};
+			std::strncpy(font_cfg.Name, name.c_str(), sizeof(font_cfg.Name));
+			font_cfg.Name[sizeof(font_cfg.Name) - 1] = '\0';
+			font_cfg.FontData = fontData.back().data();
+			font_cfg.FontDataSize = static_cast<int>(fontData.back().size());
+			font_cfg.FontDataOwnedByAtlas = false;
+
+			SDL_Log("FZDIAG: before ImFontAtlas::AddFont; name=%s data=%p size=%d", name.c_str(), static_cast<void *>(font_cfg.FontData), font_cfg.FontDataSize);
 			ImFont *added_font = io.Fonts->AddFont(&font_cfg);
 			SDL_Log("FZDIAG: after ImFontAtlas::AddFont; name=%s result=%p", name.c_str(), static_cast<void *>(added_font));
 			if (added_font != nullptr) {
@@ -74,5 +78,7 @@ std::string Fonts::load(std::string customFont) {
 std::string Fonts::reload(std::string customFont) {
 	ImGuiIO &io = ImGui::GetIO();
 	io.Fonts->Clear();
+	// The atlas no longer references the previous buffers after Clear().
+	fontData.clear();
 	return this->load(customFont);
 }
