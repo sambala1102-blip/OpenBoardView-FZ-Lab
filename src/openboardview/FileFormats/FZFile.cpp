@@ -221,23 +221,33 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	float multiplier = 1.0f;
 	saved_locale     = setlocale(LC_NUMERIC, "C"); // Use '.' as delimiter for strtod
 
-	if (check_fz_key(fzkey)) {
-		key = fzkey;
-	} else if (check_fz_key(getBuiltinKey())) { // Try to fallback to built-in key
-		key = getBuiltinKey();
-	} else {
-		valid = false;
-		error_msg = getKeyErrorMsg();
-		error_msg += fz_key_to_string(fzkey);
-		return;
-	}
-
-	ENSURE_OR_FAIL(buffer_size > 4, error_msg, return);
+	// The format also permits plain, zlib-compressed FZ files. Detect those
+	// before validating a key: an unencrypted file does not require an FZ key.
+	ENSURE_OR_FAIL(buffer_size > 5, error_msg, return);
 	size_t file_buf_size = 3 * (1 + buffer_size);
 	file_buf             = (char *)calloc(1, file_buf_size);
 	ENSURE_OR_FAIL(file_buf != nullptr, error_msg, return);
 
 	std::copy(buf.begin(), buf.end(), file_buf);
+	const uint8_t s1 = static_cast<uint8_t>(file_buf[4]);
+	const uint8_t s2 = static_cast<uint8_t>(file_buf[5]);
+	const bool is_plain_zlib = (s1 == 0x78) && ((s2 == 0x9C) || (s2 == 0xDA));
+
+	if (is_plain_zlib) {
+		fprintf(stderr, "FZDIAG: plain zlib FZ detected; skipping FZ key validation\\n");
+	} else if (check_fz_key(fzkey)) {
+		key = fzkey;
+		fprintf(stderr, "FZDIAG: encrypted FZ; configured key passed parity\\n");
+	} else if (check_fz_key(getBuiltinKey())) { // Try to fallback to built-in key
+		key = getBuiltinKey();
+		fprintf(stderr, "FZDIAG: encrypted FZ; built-in key passed parity\\n");
+	} else {
+		fprintf(stderr, "FZDIAG: encrypted FZ; configured and built-in keys failed parity\\n");
+		valid = false;
+		error_msg = getKeyErrorMsg();
+		error_msg += fz_key_to_string(fzkey);
+		return;
+	}
 	file_buf[buffer_size] = 0;
 	// This is for fixing degenerate utf8
 	char *arena     = &file_buf[buffer_size + 1];
@@ -254,9 +264,7 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	 * without decoding.
 	 */
 
-	uint8_t s1 = file_buf[4];
-	uint8_t s2 = file_buf[5];
-	if (!((s1 == 0x78) && ((s2 == 0x9C) || (s2 == 0xDA)))) {
+	if (!is_plain_zlib) {
 
 		/*
 		 * Doesn't have the zlib signature, so decode it first.
