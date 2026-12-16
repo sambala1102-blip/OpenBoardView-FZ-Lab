@@ -1,4 +1,4 @@
-name: FZ investigation - Windows baseline
+name: FZ investigation - Windows 32-bit only
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  build-windows-x64:
-    runs-on: windows-2025
+  build-windows-x86:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout OpenBoardView 10.0.0 test branch
         uses: actions/checkout@v4
@@ -19,48 +19,41 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Set up MSYS2 paths
-        shell: bash
-        run: |
-          echo 'C:\\msys64\\usr\\bin\\' >> "$GITHUB_PATH"
-          echo 'C:\\msys64\\ucrt64\\bin\\' >> "$GITHUB_PATH"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Install build dependencies
-        shell: bash
-        run: |
-          pacman -Sy --noconfirm
-          pacman -S --noconfirm make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-SDL2
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - name: Build 32-bit Windows cross-compiler image
+        uses: docker/build-push-action@v6
         with:
-          python-version: '3.14'
+          context: .
+          load: true
+          tags: openboardview.org/mingw-deb-based-build-env:latest
+          cache-from: type=gha,scope=mingw-deb-based-build-env
+          cache-to: type=gha,scope=mingw-deb-based-build-env
+          target: mingw-deb-based-build-env
+        env:
+          DOCKER_BUILD_CHECKS_ANNOTATIONS: false
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
 
-      - name: Install Jinja2
-        shell: bash
-        run: PYTHONUTF8=1 python3 -m pip install jinja2 --break-system-packages
-
-      - name: Build baseline Windows x64 executable
-        shell: bash
+      - name: Build Windows 32-bit baseline executable
         run: |
-          PYTHONUTF8=1 ./build.sh --recompile
+          docker run --rm -t -v "$PWD:$PWD" -w "$PWD" -u "$(id -u):$(id -g)" openboardview.org/mingw-deb-based-build-env:latest sh -c 'CROSS=mingw64 ./build.sh --recompile'
 
-      - name: Upload baseline executable
+      - name: Upload Windows 32-bit baseline
         uses: actions/upload-artifact@v4
         with:
-          name: OBV-10.0.0-FZ-baseline-windows-x64
+          name: OBV-10.0.0-FZ-baseline-Windows-x86
           path: bin/openboardview.exe
           if-no-files-found: error
 
-      - name: Build debug executable
-        shell: bash
+      - name: Build Windows 32-bit debug executable
         run: |
-          PYTHONUTF8=1 ./build.sh --debug --recompile
-          mv bin/openboardview.exe bin/openboardview_DEBUG.exe
+          docker run --rm -t -v "$PWD:$PWD" -w "$PWD" -u "$(id -u):$(id -g)" openboardview.org/mingw-deb-based-build-env:latest sh -c 'CROSS=mingw64 ./build.sh --recompile --debug && mv bin/openboardview.exe bin/openboardview_DEBUG.exe'
 
-      - name: Upload debug executable
+      - name: Upload Windows 32-bit debug executable
         uses: actions/upload-artifact@v4
         with:
-          name: OBV-10.0.0-FZ-baseline-debug-windows-x64
+          name: OBV-10.0.0-FZ-baseline-debug-Windows-x86
           path: bin/openboardview_DEBUG.exe
           if-no-files-found: error
