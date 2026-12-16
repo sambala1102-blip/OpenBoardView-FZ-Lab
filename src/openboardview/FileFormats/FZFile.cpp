@@ -56,7 +56,22 @@ const std::array<uint32_t, 44> FZFile::getKeyParity() const {
 }
 
 const std::array<uint32_t, 44> FZFile::getBuiltinKey() const {
-	return {};
+	// Candidate key exposed by the FZ key diagnostic in the DEBUG build.
+	// Keep it as a built-in fallback so the test build can attempt decryption
+	// without requiring the user to paste it into Program Preferences.
+	return {{
+		0x25d8d248u, 0xe1502405u, 0x56b5d486u, 0x69213fe0u,
+		0xa22490ecu, 0x01fdd9fau, 0x0681955fu, 0x0fac202du,
+		0xdac9eeb4u, 0xf6024abau, 0xcd8b4cc6u, 0x9f307c8eu,
+		0x4ab8fad7u, 0x232f967du, 0x5e8666a3u, 0xde966d4bu,
+		0xc64bfb1cu, 0xea7fb092u, 0x1a751a7eu, 0x37e8f0bcu,
+		0x3359c8f3u, 0x969ac22bu, 0x610f5804u, 0xd99d10e6u,
+		0xc58d54d6u, 0x1f9aea8bu, 0x8e388c1au, 0xe4f7d2edu,
+		0x3e5da1f6u, 0xedfe818au, 0x7252b016u, 0xb503a170u,
+		0xc4128fb6u, 0x2c93ceebu, 0x53539a6eu, 0xdacf7668u,
+		0x3ab78e52u, 0x8ee9d815u, 0x7043f799u, 0xc6a05dcfu,
+		0x727f1da2u, 0x0dfd983bu, 0x78c53872u, 0x00945692u
+	}};
 }
 
 const std::string FZFile::getKeyErrorMsg() const {
