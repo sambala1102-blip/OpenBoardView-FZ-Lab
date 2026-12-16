@@ -222,6 +222,12 @@ if(GIO_FOUND)
 endif()
 
 
+if(WIN32)
+	target_link_libraries(${PROJECT_NAME_LOWER}
+		wininet
+	)
+endif()
+
 if(MINGW)
 target_link_libraries(${PROJECT_NAME_LOWER}
 	SDL2::SDL2-static
