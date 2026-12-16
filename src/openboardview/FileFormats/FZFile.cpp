@@ -367,8 +367,16 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 
 	// Parse the content part (parts, pins, nails)
 
+	size_t debug_content_line = 0;
+	size_t debug_unknown_parts = 0;
+	FILE *parse_log = fopen("fz_debug.log", "ab");
+	if (parse_log) {
+		fprintf(parse_log, "parser-start: content-lines=%zu descr-lines=%zu\\n", lines_content.size(), lines_descr.size());
+		fclose(parse_log);
+	}
 	for (char *line : lines_content) {
-		//	fprintf(stdout,"%s\n", line);
+		++debug_content_line;
+		//	fprintf(stdout,"%s\\n", line);
 
 		while (isspace((uint8_t)*line)) line++;
 		if (!line[0]) continue;
@@ -440,7 +448,20 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 				BRDPin pin;
 				pin.net    = READ_STR();
 				char *part = READ_STR();
-				pin.part   = parts_id.at(part);
+				auto part_iter = parts_id.find(part);
+				if (part_iter == parts_id.end()) {
+					// A missing REFDES reference must not abort loading the entire board.
+					if (debug_unknown_parts < 30) {
+						FILE *missing_log = fopen("fz_debug.log", "ab");
+						if (missing_log) {
+							fprintf(missing_log, "parser-warning: unknown part='%s' at content-line=%zu; skipping pin\\n", part, debug_content_line);
+							fclose(missing_log);
+						}
+					}
+					++debug_unknown_parts;
+					continue;
+				}
+				pin.part   = part_iter->second;
 				pin.snum   = READ_STR();
 				char *name = READ_STR();
 
@@ -532,6 +553,13 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	for (std::vector<int>::size_type i = 0; i < pins.size(); i++) {
 		// update end_of_pins field
 		if (pins[i].part > 0) parts[pins[i].part - 1].end_of_pins = i;
+	}
+
+	FILE *parse_done_log = fopen("fz_debug.log", "ab");
+	if (parse_done_log) {
+		fprintf(parse_done_log, "parser-content-done: parts=%zu pins=%zu nails=%zu unknown-part-refs=%zu\\n",
+		        parts.size(), pins.size(), nails.size(), debug_unknown_parts);
+		fclose(parse_done_log);
 	}
 
 	gen_outline();
