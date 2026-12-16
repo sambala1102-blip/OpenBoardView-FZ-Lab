@@ -393,10 +393,14 @@ int main(int argc, char **argv) {
 
 	if (g.font_size > 0.0) app.config.fontSize = g.font_size;
 
+	SDL_Log("FZDIAG: before Fonts::load; configured font=%s", app.config.fontName.c_str());
 	Fonts fonts;
 	std::string loadedFontName = fonts.load(app.config.fontName);
+	SDL_Log("FZDIAG: immediately after Fonts::load; name=%s", loadedFontName.empty() ? "(none)" : loadedFontName.c_str());
 	if (!loadedFontName.empty()) { // Overwrite saved font name by the one that has just been loaded
+		SDL_Log("FZDIAG: before obvconfig.WriteStr(fontName)");
 		app.obvconfig.WriteStr("fontName", loadedFontName.c_str());
+		SDL_Log("FZDIAG: after obvconfig.WriteStr(fontName)");
 	}
 	SDL_Log("FZDIAG: font loading returned; name=%s", loadedFontName.empty() ? "(none)" : loadedFontName.c_str());
 
