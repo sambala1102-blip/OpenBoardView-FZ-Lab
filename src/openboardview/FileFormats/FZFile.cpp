@@ -234,23 +234,27 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	const uint8_t s2 = static_cast<uint8_t>(file_buf[5]);
 	const bool is_plain_zlib = (s1 == 0x78) && ((s2 == 0x9C) || (s2 == 0xDA));
 
-	fprintf(stderr, "FZDIAG: input size=%zu; first 32 bytes:", buffer_size);
-	for (size_t i = 0; i < std::min<size_t>(buffer_size, 32); ++i) {
-		fprintf(stderr, " %02X", static_cast<unsigned char>(file_buf[i]));
+	FILE *fzlog = fopen("fz_debug.log", "ab");
+	if (fzlog) {
+		fprintf(fzlog, "\\n--- FZ parse ---\\n");
+		fprintf(fzlog, "input size=%zu; first 32 bytes:", buffer_size);
+		for (size_t i = 0; i < std::min<size_t>(buffer_size, 32); ++i) {
+			fprintf(fzlog, " %02X", static_cast<unsigned char>(file_buf[i]));
+		}
+		fprintf(fzlog, "\\n");
+		fprintf(fzlog, "bytes[4..5]=%02X %02X; plain_zlib=%d\\n", s1, s2, is_plain_zlib ? 1 : 0);
+		fflush(fzlog);
 	}
-	fprintf(stderr, "\\n");
-	fprintf(stderr, "FZDIAG: bytes[4..5]=%02X %02X; plain_zlib=%d\\n", s1, s2, is_plain_zlib ? 1 : 0);
-
 	if (is_plain_zlib) {
-		fprintf(stderr, "FZDIAG: plain zlib FZ detected; skipping FZ key validation\\n");
+		if (fzlog) { fprintf(fzlog, "branch=plain-zlib; key-check-skipped\\n"); fclose(fzlog); }
 	} else if (check_fz_key(fzkey)) {
 		key = fzkey;
-		fprintf(stderr, "FZDIAG: encrypted FZ; configured key passed parity\\n");
+		if (fzlog) { fprintf(fzlog, "branch=encrypted; configured-key-parity=PASS\\n"); fclose(fzlog); }
 	} else if (check_fz_key(getBuiltinKey())) { // Try to fallback to built-in key
 		key = getBuiltinKey();
-		fprintf(stderr, "FZDIAG: encrypted FZ; built-in key passed parity\\n");
+		if (fzlog) { fprintf(fzlog, "branch=encrypted; builtin-key-parity=PASS\\n"); fclose(fzlog); }
 	} else {
-		fprintf(stderr, "FZDIAG: encrypted FZ; configured and built-in keys failed parity\\n");
+		if (fzlog) { fprintf(fzlog, "branch=encrypted; configured-key-parity=FAIL; builtin-key-parity=FAIL\\n"); fclose(fzlog); }
 		valid = false;
 		error_msg = getKeyErrorMsg();
 		error_msg += fz_key_to_string(fzkey);
