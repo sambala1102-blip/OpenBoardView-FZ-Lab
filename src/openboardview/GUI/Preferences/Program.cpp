@@ -2,6 +2,14 @@
 
 #include <string>
 #include <vector>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <wininet.h>
+#endif
 
 #include "Program.h"
 
@@ -12,6 +20,85 @@
 #include "GUI/widgets.h"
 
 namespace Preferences {
+
+#ifdef _WIN32
+static bool IsValidFZKey(const std::array<uint32_t, 44> &key) {
+	static const std::array<uint32_t, 44> parity = {{
+		0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0,
+		1, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0,
+		0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1
+	}};
+	for (size_t i = 0; i < key.size(); ++i) {
+		uint32_t v = key[i];
+		v ^= v >> 16;
+		v ^= v >> 8;
+		v ^= v >> 4;
+		v ^= v >> 2;
+		v ^= v >> 1;
+		if (((~v) & 1U) != parity[i]) return false;
+	}
+	return true;
+}
+
+static bool DownloadFZKey(const char *url, std::array<uint32_t, 44> &key) {
+	HINTERNET internet = InternetOpenA("OpenBoardView-FZKey", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
+	if (!internet) return false;
+	HINTERNET request = InternetOpenUrlA(internet, url, nullptr, 0,
+		INTERNET_FLAG_RELOAD | INTERNET_FLAG_SECURE | INTERNET_FLAG_NO_CACHE_WRITE, 0);
+	if (!request) {
+		InternetCloseHandle(internet);
+		return false;
+	}
+
+	std::string body;
+	char chunk[4096];
+	DWORD bytesRead = 0;
+	bool readOk = true;
+	do {
+		bytesRead = 0;
+		if (!InternetReadFile(request, chunk, sizeof(chunk), &bytesRead)) {
+			readOk = false;
+			break;
+		}
+		if (body.size() + bytesRead > 65536) {
+			readOk = false;
+			break;
+		}
+		body.append(chunk, bytesRead);
+	} while (bytesRead != 0);
+
+	InternetCloseHandle(request);
+	InternetCloseHandle(internet);
+	if (!readOk || body.empty()) return false;
+
+	std::array<uint32_t, 44> candidate = {};
+	size_t count = 0;
+	size_t pos = 0;
+	while ((pos = body.find("0x", pos)) != std::string::npos) {
+		if (count >= candidate.size()) return false;
+		char *end = nullptr;
+		unsigned long value = std::strtoul(body.c_str() + pos, &end, 16);
+		if (end == body.c_str() + pos || value > 0xFFFFFFFFUL) return false;
+		candidate[count++] = static_cast<uint32_t>(value);
+		pos = static_cast<size_t>(end - body.c_str());
+	}
+	if (count != candidate.size() || !IsValidFZKey(candidate)) return false;
+	key = candidate;
+	return true;
+}
+
+static bool FetchPublicFZKey(std::array<uint32_t, 44> &key) {
+	// Public mirrors; the key is fetched at runtime and is not bundled in the executable.
+	static const char *sources[] = {
+		"https://raw.githubusercontent.com/cryptonek/illegal-numbers/main/FZkey.md",
+		"https://raw.githubusercontent.com/yliu-d/illegal-numbers/main/FZkey.md"
+	};
+	for (const char *source : sources) {
+		if (DownloadFZKey(source, key)) return true;
+	}
+	return false;
+}
+#endif
 
 Program::Program(KeyBindings &keybindings, Confparse &obvconfig, Config &config, BoardView &boardView)
 	: keybindings(keybindings), obvconfig(obvconfig), config(config), boardView(boardView) {
@@ -168,6 +255,24 @@ void Program::render() {
 			int i;
 			ImGui::Text("FZ Key");
 			ImGui::SameLine();
+#ifdef _WIN32
+			static std::string fzFetchStatus;
+			if (ImGui::Button("Fetch from GitHub##fzkey")) {
+				std::array<uint32_t, 44> fetchedKey = {};
+				if (FetchPublicFZKey(fetchedKey)) {
+					char fetchedText[1024] = {};
+					for (size_t k = 0; k < fetchedKey.size(); ++k) {
+						snprintf(fetchedText + strlen(fetchedText), sizeof(fetchedText) - strlen(fetchedText),
+							"0x%08X%s", fetchedKey[k], (k + 1 == fetchedKey.size()) ? "" : " ");
+					}
+					config.SetFZKey(fetchedText);
+					fzFetchStatus = "FZ key downloaded; parity check passed. Press Save to keep it.";
+				} else {
+					fzFetchStatus = "Download failed or key validation failed. Check internet access.";
+				}
+			}
+			if (!fzFetchStatus.empty()) ImGui::TextWrapped("%s", fzFetchStatus.c_str());
+#endif
 			for (i = 0; i < 44; i++) {
 				sprintf(keybuf + (i * 12),
 				        "0x%08lx%s",
