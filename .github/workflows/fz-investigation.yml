@@ -1,0 +1,66 @@
+name: FZ investigation - Windows baseline
+
+on:
+  push:
+    branches:
+      - fz-investigation-10.0.0
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout OpenBoardView 10.0.0 test branch
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up MSYS2 paths
+        shell: bash
+        run: |
+          echo 'C:\\msys64\\usr\\bin\\' >> "$GITHUB_PATH"
+          echo 'C:\\msys64\\ucrt64\\bin\\' >> "$GITHUB_PATH"
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          pacman -Sy --noconfirm
+          pacman -S --noconfirm make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-SDL2
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - name: Install Jinja2
+        shell: bash
+        run: PYTHONUTF8=1 python3 -m pip install jinja2 --break-system-packages
+
+      - name: Build baseline Windows x64 executable
+        shell: bash
+        run: |
+          PYTHONUTF8=1 ./build.sh --recompile
+
+      - name: Upload baseline executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: OBV-10.0.0-FZ-baseline-windows-x64
+          path: bin/openboardview.exe
+          if-no-files-found: error
+
+      - name: Build debug executable
+        shell: bash
+        run: |
+          PYTHONUTF8=1 ./build.sh --debug --recompile
+          mv bin/openboardview.exe bin/openboardview_DEBUG.exe
+
+      - name: Upload debug executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: OBV-10.0.0-FZ-baseline-debug-windows-x64
+          path: bin/openboardview_DEBUG.exe
+          if-no-files-found: error
