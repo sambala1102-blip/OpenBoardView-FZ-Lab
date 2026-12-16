@@ -161,7 +161,7 @@ char *FZFile::decompress(char *file_buf, size_t buffer_size, size_t &output_size
 
 	char *output = (char *)calloc(output_size, sizeof(char));
 
-	z_stream zst;
+	z_stream zst = {};
 	zst.next_in   = (Bytef *)file_buf;
 	zst.avail_in  = buffer_size;
 	zst.total_out = 0;
@@ -189,7 +189,14 @@ char *FZFile::decompress(char *file_buf, size_t buffer_size, size_t &output_size
 		zst.avail_out = output_size - zst.total_out;
 	} while ((ret = inflate(&zst, Z_SYNC_FLUSH)) == Z_OK);
 
-	if (ret != Z_STREAM_END) printf("Error %d: %s\n", ret, zst.msg);
+	FILE *fzlog = fopen("fz_debug.log", "ab");
+	if (fzlog) {
+		fprintf(fzlog, "inflate: input=%zu ret=%d total_in=%lu total_out=%lu avail_in=%u avail_out=%u msg=%s\\n",
+		        buffer_size, ret, (unsigned long)zst.total_in, (unsigned long)zst.total_out,
+		        zst.avail_in, zst.avail_out, zst.msg ? zst.msg : "(none)");
+		fclose(fzlog);
+	}
+	if (ret != Z_STREAM_END) printf("Error %d: %s\\n", ret, zst.msg ? zst.msg : "(no zlib message)");
 
 	if (inflateEnd(&zst) != Z_OK) {
 		free(output);
@@ -299,6 +306,14 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 		 * 1 in ~2^16 chance of a false hit.
 		 */
 		FZFile::decode(file_buf, buffer_size); // RC6 decryption
+		FILE *stage_log = fopen("fz_debug.log", "ab");
+		if (stage_log) {
+			fprintf(stage_log, "after-decode first 16 bytes:");
+			for (size_t i = 0; i < std::min<size_t>(buffer_size, 16); ++i)
+				fprintf(stage_log, " %02X", static_cast<unsigned char>(file_buf[i]));
+			fprintf(stage_log, "\\n");
+			fclose(stage_log);
+		}
 		                                       // fprintf(stderr,"FZFile:Decoded\n");
 	}
 
@@ -306,6 +321,12 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	size_t descr_size   = 0;
 	char *descr;
 	char *content = FZFile::split(file_buf, buffer_size, content_size, descr, descr_size); // then split it
+	FILE *split_log = fopen("fz_debug.log", "ab");
+	if (split_log) {
+		fprintf(split_log, "split: content=%s content_size=%zu descr_size=%zu\\n",
+		        content ? "non-null" : "NULL", content_size, descr_size);
+		fclose(split_log);
+	}
 
 	/*
   if (!content) {
@@ -318,12 +339,16 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	ENSURE_OR_FAIL(content != nullptr, error_msg, return);
 	ENSURE_OR_FAIL(content_size > 0, error_msg, return);
 	content = FZFile::decompress(content, content_size, content_size); // decompress zlib content data
+	FILE *content_log = fopen("fz_debug.log", "ab");
+	if (content_log) { fprintf(content_log, "content-decompress: %s size=%zu\\n", content ? "OK" : "FAIL", content_size); fclose(content_log); }
 	ENSURE_OR_FAIL(content != nullptr, error_msg, return);
 	ENSURE_OR_FAIL(content_size > 0, error_msg, return);
 
 	ENSURE_OR_FAIL(content != descr, error_msg, return);
 	ENSURE_OR_FAIL(descr_size > 0, error_msg, return);
 	descr = FZFile::decompress(descr, descr_size, descr_size);
+	FILE *descr_log = fopen("fz_debug.log", "ab");
+	if (descr_log) { fprintf(descr_log, "descr-decompress: %s size=%zu\\n", descr ? "OK" : "FAIL", descr_size); fclose(descr_log); }
 	ENSURE_OR_FAIL(descr != nullptr, error_msg, return);
 	ENSURE_OR_FAIL(descr_size > 0, error_msg, return);
 
