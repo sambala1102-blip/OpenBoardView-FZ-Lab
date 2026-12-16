@@ -5,6 +5,7 @@
 #include <cctype>
 #include <clocale>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <iomanip>
 #include <sstream>
@@ -232,6 +233,13 @@ void FZFile::parse(std::vector<char> &buf, const std::array<uint32_t, 44> &fzkey
 	const uint8_t s1 = static_cast<uint8_t>(file_buf[4]);
 	const uint8_t s2 = static_cast<uint8_t>(file_buf[5]);
 	const bool is_plain_zlib = (s1 == 0x78) && ((s2 == 0x9C) || (s2 == 0xDA));
+
+	fprintf(stderr, "FZDIAG: input size=%zu; first 32 bytes:", buffer_size);
+	for (size_t i = 0; i < std::min<size_t>(buffer_size, 32); ++i) {
+		fprintf(stderr, " %02X", static_cast<unsigned char>(file_buf[i]));
+	}
+	fprintf(stderr, "\\n");
+	fprintf(stderr, "FZDIAG: bytes[4..5]=%02X %02X; plain_zlib=%d\\n", s1, s2, is_plain_zlib ? 1 : 0);
 
 	if (is_plain_zlib) {
 		fprintf(stderr, "FZDIAG: plain zlib FZ detected; skipping FZ key validation\\n");
