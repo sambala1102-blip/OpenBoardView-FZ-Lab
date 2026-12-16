@@ -211,6 +211,15 @@ void cleanupAndExit(int c) {
 	exit(c);
 }
 
+static void obv_file_log_output(void *userdata, int category, SDL_LogPriority priority, const char *message) {
+	const char *path = static_cast<const char *>(userdata);
+	if (!path || !message) return;
+	FILE *fp = fopen(path, "ab");
+	if (!fp) return;
+	fprintf(fp, "%s\r\n", message);
+	fclose(fp);
+}
+
 int main(int argc, char **argv) {
 	uint8_t sleepout;
 	std::string configDir;
@@ -235,6 +244,7 @@ int main(int argc, char **argv) {
 	 *
 	 */
 	parse_parameters(argc, argv, &g);
+	SDL_Log("FZDIAG: command-line parsing complete; argc=%d input_file=%s", argc, g.input_file ? g.input_file : "(none)");
 
 	app.debug = g.debug;
 
@@ -249,6 +259,16 @@ int main(int argc, char **argv) {
 		return -1;
 	}
 
+	// FZ investigation: persist startup diagnostics for GUI-subsystem builds.
+	static char diagnostic_log_path[1024] = {0};
+	char *diagnostic_dir = SDL_GetPrefPath("OpenBoardView", "FZDiagnostics");
+	if (diagnostic_dir) {
+		snprintf(diagnostic_log_path, sizeof(diagnostic_log_path), "%sopenboardview_debug.log", diagnostic_dir);
+		SDL_free(diagnostic_dir);
+		SDL_LogSetOutputFunction(obv_file_log_output, diagnostic_log_path);
+	}
+	SDL_Log("FZDIAG: startup reached after SDL_Init");
+
 #ifdef __APPLE__
 	// Add some menu items to system and dock menu bar on macOS
 	configureMenuBar();
@@ -261,7 +281,11 @@ int main(int argc, char **argv) {
 
 	// Load the configuration file
 	configDir = get_user_dir(UserDir::Config);
-	if (!configDir.empty()) app.obvconfig.Load(configDir + "obv.conf", true);
+	if (!configDir.empty()) {
+		SDL_Log("FZDIAG: loading config: %s", (configDir + "obv.conf").c_str());
+		app.obvconfig.Load(configDir + "obv.conf", true);
+		SDL_Log("FZDIAG: config load complete");
+	}
 
 	// Load file history
 	std::string dataDir = get_user_dir(UserDir::Data);
@@ -316,6 +340,7 @@ int main(int argc, char **argv) {
 
 	// Setup renderer
 	bool initialized = Renderers::initBestRenderer(g.renderer);
+	SDL_Log("FZDIAG: renderer initialization result=%d", initialized ? 1 : 0);
 	if (!initialized) {
 		SDL_LogError(SDL_LOG_CATEGORY_RENDER, "%s", "No renderer not available. Exiting.");
 		cleanupAndExit(1);
@@ -346,13 +371,16 @@ int main(int argc, char **argv) {
 	style.FontScaleDpi = main_scale;        // Set initial font scale. (using io.ConfigDpiScaleFonts=true makes this unnecessary. We leave both here for documentation purpose)
 
 	// Main loop
+	SDL_Log("FZDIAG: entering main loop");
 	bool done             = false;
 	bool preload_required = false;
 
 	if (g.dpi > 0) setDPI(g.dpi);
 
 	// Now that the configuration file is loaded in to BoardView, parse its settings.
+	SDL_Log("FZDIAG: entering ConfigParse");
 	app.ConfigParse();
+	SDL_Log("FZDIAG: ConfigParse complete");
 
 	// Preset some workable sizes
 	app.m_board_surface.x = g.width;
@@ -406,7 +434,9 @@ int main(int argc, char **argv) {
 			Renderers::current->processEvent(event);
 
 			if (event.type == SDL_DROPFILE) {
+				SDL_Log("FZDIAG: SDL_DROPFILE received: %s", event.drop.file ? event.drop.file : "(null)");
 				app.LoadFile(filesystem::u8path(event.drop.file));
+				SDL_Log("FZDIAG: SDL_DROPFILE LoadFile returned");
 			} else if(event.type == SDL_MULTIGESTURE && event.mgesture.numFingers == 2 && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
 				//Inhibit dragging board area
 				app.m_dragging_token = -1;
@@ -468,7 +498,9 @@ int main(int argc, char **argv) {
 		// If we have a board to view being passed from command line, then "inject"
 		// it here.
 		if (preload_required) {
+			SDL_Log("FZDIAG: preload LoadFile starting: %s", g.input_file ? g.input_file : "(null)");
 			app.LoadFile(filesystem::u8path(g.input_file));
+			SDL_Log("FZDIAG: preload LoadFile returned");
 			preload_required = false;
 		}
 
